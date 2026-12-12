@@ -2,6 +2,41 @@
 
 A terminal tool that replays candle history bar by bar and paper-trades a strategy against it — like TradingView's Bar Replay, but scriptable, with a reconstructed Market Cipher B / WaveTrend oscillator driving the signals. Zero dependencies, Node 22+.
 
+<!-- network-map:start -->
+## Network map
+
+A Node 22 command-line tool replays BitGet candles and paper-trades a reconstructed Market Cipher strategy in the terminal. With --live, it also takes TradingView alerts on port 8787. Backtest scripts read TradingView chart values over the Chrome DevTools port 9222.
+
+```mermaid
+flowchart LR
+  subgraph h_local["Machine that runs the replay command"]
+    n_terminal[["Person at a terminal"]]
+    n_cli["Replay and live paper trader, with the alert webhook"]
+    n_backtest["Market Cipher backtest scripts"]
+    n_state[("Backtest state folder named by MC_STATE_DIR")]
+  end
+  n_bitget(["BitGet public candles API"])
+  n_tv(["TradingView alerts for the Market Cipher indicator"])
+  n_chart(["TradingView chart page open in the local browser"])
+  n_terminal -->|"keypresses"| n_cli
+  n_cli -->|"HTTPS GET"| n_bitget
+  n_tv -->|"HTTP POST to /alert on port 8787"| n_cli
+  n_backtest -->|"Chrome DevTools protocol on port 9222"| n_chart
+  n_backtest -->|"writes"| n_state
+  classDef process fill:#e8f1ff,stroke:#3567b5,color:#10233f
+  classDef job fill:#fff4dd,stroke:#b07a12,color:#3a2700
+  classDef client fill:#eefbea,stroke:#3b8a2e,color:#12300c
+  classDef store fill:#f3ecff,stroke:#6a46b0,color:#24133f
+  classDef external fill:#f4f4f4,stroke:#777,color:#222,stroke-dasharray: 4 3
+  class n_cli,n_backtest process
+  class n_terminal client
+  class n_state store
+  class n_bitget,n_tv,n_chart external
+```
+
+Boxes are processes in this repo, slanted boxes are scheduled or CI jobs, double boxes are clients, cylinders are data stores, and dashed rounded boxes are outside services. Each outer box is a host boundary. Every part cites a file and line in this repo, checked at commit `032c02d`.
+<!-- network-map:end -->
+
 ## What it does
 
 - **Replay** past market data one bar at a time and watch a strategy trade a paper portfolio.
