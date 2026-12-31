@@ -16,7 +16,7 @@
  * src/cipher.js). Live mode uses that too until real Market Cipher TradingView
  * alerts arrive at the webhook (src/webhook.js). Paper only — no real orders.
  */
-import { fetchBars, TF_MS } from "./src/feed.js";
+import { fetchBars, fetchBarsFrom, TF_MS } from "./src/feed.js";
 import { createEngine } from "./src/engine.js";
 import { createWebhook, startupMessage } from "./src/webhook.js";
 import { parseArgs, buildRunConfig } from "./src/cli.js";
@@ -24,25 +24,25 @@ import { STRATEGIES } from "./src/strategies.js";
 import { runReplay, runLive, runHeadless } from "./src/tui.js";
 import { closedBars, SETTLE_MS } from "./src/live.js";
 
-// Resolve the end-of-window timestamp so the chosen start date plays FORWARD.
-function resolveEndTime({ from, random }, config, bars, now) {
+// The --from date in ms, or null to play the most recent bars.
+function parseFrom(from) {
+  if (!from) return null;
+  const start = Date.parse(from);
+  if (Number.isNaN(start)) throw new Error(`Bad --from date "${from}" (use YYYY-MM-DD).`);
+  return start;
+}
+
+// The end-of-window timestamp of a random past window.
+function randomEndTime(config, bars, now) {
   const tfMs = TF_MS[config.timeframe];
-  // BitGet requires an integer-ms endTime — floor everything.
-  if (from) {
-    const start = Date.parse(from);
-    if (Number.isNaN(start)) throw new Error(`Bad --from date "${from}" (use YYYY-MM-DD).`);
-    return Math.floor(Math.min(now, start + bars * tfMs));
-  }
-  if (random) {
-    // Latest start that still leaves `bars` candles before now, then randomize the
-    // start across ~18 months BEFORE that. Anchoring the span to maxStart (not an
-    // absolute floor) keeps it from collapsing to zero on long timeframes, where
-    // bars*tfMs alone already exceeds the history window (e.g. 800 daily = 800 days).
-    const maxStart = now - bars * tfMs;
-    const start = maxStart - Math.random() * 540 * 86_400_000;
-    return Math.floor(Math.min(now, start + bars * tfMs)); // never past now
-  }
-  return null; // most recent
+  // Latest start that still leaves `bars` candles before now, then randomize the
+  // start across ~18 months BEFORE that. Anchoring the span to maxStart (not an
+  // absolute floor) keeps it from collapsing to zero on long timeframes, where
+  // bars*tfMs alone already exceeds the history window (e.g. 800 daily = 800 days).
+  const maxStart = now - bars * tfMs;
+  const start = maxStart - Math.random() * 540 * 86_400_000;
+  // BitGet requires an integer-ms endTime, never past now.
+  return Math.floor(Math.min(now, start + bars * tfMs));
 }
 
 function applyInitialStrategy(engine, name) {
@@ -57,13 +57,17 @@ function applyInitialStrategy(engine, name) {
   }
 }
 
-async function loadEngine(config, endTime, bars, mode) {
+async function loadEngine(config, start, bars, mode) {
   process.stdout.write(`Fetching ${bars} ${config.symbol} ${config.timeframe} candles from BitGet...\n`);
-  let candles = await fetchBars(config, { endTime, bars });
+  let candles = start == null
+    ? await fetchBars(config, { bars })
+    : await fetchBarsFrom(config, { start, bars, now: Date.now() });
   // Live mode acts on settled closed bars only, so drop the bar still forming.
   if (mode === "live") candles = closedBars(candles, config.timeframe, Date.now(), SETTLE_MS);
   if (candles.length < 60) {
-    throw new Error(`Only ${candles.length} candles returned — not enough for warm-up. Try a more recent date or a lower timeframe.`);
+    const tooRecent = start != null && start + bars * TF_MS[config.timeframe] > Date.now();
+    const advice = tooRecent ? "an earlier --from date" : "a more recent date";
+    throw new Error(`Only ${candles.length} candles returned — not enough for warm-up. Try ${advice} or a lower timeframe.`);
   }
   return createEngine({ candles, config, mode });
 }
@@ -72,7 +76,7 @@ async function loadEngine(config, endTime, bars, mode) {
 // symbol; retry a few fresh dates before giving up.
 async function loadRandomEngine(config, bars, now) {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const endTime = resolveEndTime({ random: true }, config, bars, now);
+    const endTime = randomEndTime(config, bars, now);
     const candles = await fetchBars(config, { endTime, bars });
     if (candles.length >= 60) {
       process.stdout.write(
@@ -116,7 +120,7 @@ async function main() {
     const now = Date.now(); // fresh each reload so windows track wall-clock time
     const engine = useRandom
       ? await loadRandomEngine(config, bars, now)
-      : await loadEngine(config, resolveEndTime({ from: run.from }, config, bars, now), bars, "replay");
+      : await loadEngine(config, parseFrom(run.from), bars, "replay");
     applyInitialStrategy(engine, run.strategy);
     if (run.manual && interactive) engine.setManual(true);
 

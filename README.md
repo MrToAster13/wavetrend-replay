@@ -73,7 +73,7 @@ Any option not listed here stops the run with exit code 1, and so do a value opt
 | `--strategy cipher-cross` | both | starting strategy, default the first one |
 | `--bars 800` | both | candles to load, default 800 in replay and 300 live, minimum 120 |
 | `--manual` | both | start in manual mode, strategy off, not with `--headless` |
-| `--from 2025-11-02` | replay | replay forward from a date |
+| `--from 2025-11-02` | replay | replay forward from a date, with fewer than `--bars` candles when the date is recent |
 | `--random` | replay | replay from a random past window, not with `--from` |
 | `--speed 4` | replay | bars per second, default 3, not with `--headless` |
 | `--headless` | replay | play to the end and print stats |
@@ -111,7 +111,7 @@ A POST without the matching `secret` gets 401 and changes nothing. Without `WEBH
 - **`src/http.js`** — a bounded-timeout fetch wrapper that retries only idempotent GETs and tells a recoverable outage apart from a real bug.
 - **`src/portfolio.js`** — paper positions, equity, drawdown. **`src/tui.js`** / **`src/chart.js`** — the terminal chart, the controls, and the live-poll timer (re-entrancy guarded).
 - **`src/live.js`** — the live poll step. It acts only on closed bars, 15 seconds after the close, so each bar is judged once on its final prices, and it holds a webhook signal until the next closed bar uses it. The TUI shows alerts received apart from alerts applied.
-- Tests (`node --test`) run `test/*.test.js` and `backtest/**/*.test.mjs`. The first set covers the indicator math, the cipher warm-up and crosses, the portfolio accounting, the webhook and the live poll step. The second covers the Market Cipher backtester in `backtest/`. No network, synthetic candles.
+- Tests (`node --test`) run `test/*.test.js` and `backtest/**/*.test.mjs`. The first set covers the indicator math, the cipher warm-up and crosses, the portfolio accounting, the replay window, the webhook and the live poll step. The second covers the Market Cipher backtester in `backtest/`. No network, synthetic candles.
 
 The combo tester, which tests small combinations of indicator signals on the live chart's history, is not in this repo. It lives in `scripts/combo` in [MrToAster13/tradingview-mcp](https://github.com/MrToAster13/tradingview-mcp/tree/main/scripts/combo), and that repo's `docs/combo-tester.md` describes it.
 
