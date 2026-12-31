@@ -119,3 +119,14 @@ export async function fetchBars(config, { endTime = null, bars = 800 } = {}) {
     .sort((a, b) => a.time - b.time)
     .slice(-bars);
 }
+
+/**
+ * Fetch up to `bars` closed candles from `start` (ms) forward, ascending. When fewer have
+ * closed since `start`, the window ends at `now` and is shorter.
+ */
+export async function fetchBarsFrom(config, { start, bars, now }) {
+  const endTime = Math.min(now, start + bars * TF_MS[config.timeframe]);
+  const candles = await fetchBars(config, { endTime, bars });
+  // The exchange counts back from endTime, so a recent start also returns candles before it.
+  return candles.filter((c) => c.time >= start);
+}
